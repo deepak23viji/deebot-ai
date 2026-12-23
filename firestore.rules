@@ -1,0 +1,306 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.size() >= 3 && email.size() <= 160 && email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isValidHexColor(color) {
+      return color is string && color.size() == 7 && color.matches('^#[0-9a-fA-F]{6}$');
+    }
+
+    function isBotOwner(botId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/chatbots/$(botId)) &&
+        get(/databases/$(database)/documents/chatbots/$(botId)).data.ownerId == request.auth.uid;
+    }
+
+    // Validation Blueprint: UserProfile
+    function isValidUserProfile(data, userId) {
+      return data.uid is string && data.uid == userId &&
+        data.uid == request.auth.uid &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        isValidEmail(data.email) &&
+        data.photoURL is string && data.photoURL.size() <= 500 &&
+        data.role in ['owner', 'member'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: Chatbot
+    function isValidChatbot(data) {
+      return data.ownerId is string && data.ownerId == request.auth.uid &&
+        isValidId(data.ownerId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 100 &&
+        data.domain is string && data.domain.size() >= 1 && data.domain.size() <= 120 &&
+        data.industry in ['ecommerce', 'saas', 'hospitality', 'custom'] &&
+        data.greeting is string && data.greeting.size() >= 1 && data.greeting.size() <= 400 &&
+        data.systemPrompt is string && data.systemPrompt.size() <= 1500 &&
+        isValidHexColor(data.primaryColor) &&
+        data.themeMode in ['light', 'dark', 'auto'] &&
+        data.position in ['bottom-right', 'bottom-left'] &&
+        data.launcherLabel is string && data.launcherLabel.size() >= 1 && data.launcherLabel.size() <= 32 &&
+        data.avatarStyle in ['specialist', 'monogram'] &&
+        data.escalationEmail is string && data.escalationEmail.size() <= 120 &&
+        data.isPublished is bool &&
+        (!('showQuickReplies' in data) || data.showQuickReplies is bool) &&
+        (!('enableHandoff' in data) || data.enableHandoff is bool) &&
+        data.quickReplies is list && data.quickReplies.size() <= 6 &&
+        (data.quickReplies.size() == 0 || (data.quickReplies[0] is string && data.quickReplies[0].size() <= 48)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: ChatThread (cloud-synced AI Chat history)
+    function isValidChatThread(data) {
+      return data.ownerId is string && data.ownerId == request.auth.uid &&
+        isValidId(data.ownerId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+        data.messages is list && data.messages.size() <= 40 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: KnowledgeEntry
+    function isValidKnowledgeEntry(data) {
+      return data.ownerId is string && data.ownerId == request.auth.uid &&
+        isValidId(data.ownerId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+        data.content is string && data.content.size() >= 1 && data.content.size() <= 1200 &&
+        data.keywords is list && data.keywords.size() <= 10 &&
+        (data.keywords.size() == 0 || (data.keywords[0] is string && data.keywords[0].size() <= 32)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: Conversation
+    function isValidConversation(data, botId) {
+      return data.ownerId is string && data.ownerId == request.auth.uid &&
+        isValidId(data.ownerId) &&
+        data.botId is string && data.botId == botId &&
+        isValidId(data.botId) &&
+        data.visitorName is string && data.visitorName.size() >= 1 && data.visitorName.size() <= 80 &&
+        data.channel in ['web-desktop', 'android-mobile', 'embedded-widget'] &&
+        data.deviceType in ['desktop', 'android'] &&
+        data.status in ['open', 'resolved', 'escalated'] &&
+        data.lastMessagePreview is string && data.lastMessagePreview.size() <= 240 &&
+        data.messageCount is number && data.messageCount >= 0 && data.messageCount <= 5000 &&
+        data.escalated is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: ConversationMessage
+    function isValidMessage(data) {
+      return data.ownerId is string && data.ownerId == request.auth.uid &&
+        isValidId(data.ownerId) &&
+        data.role in ['user', 'assistant'] &&
+        data.content is string && data.content.size() >= 1 && data.content.size() <= 2400 &&
+        data.shouldEscalate is bool &&
+        data.createdAt is timestamp;
+    }
+
+    // PII-isolated owner profile collection
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && userId == request.auth.uid;
+      allow list: if false;
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        incoming().keys().hasAll(['uid', 'displayName', 'email', 'photoURL', 'role', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'role', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().role == 'owner' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'updatedAt']) &&
+        incoming().uid == existing().uid &&
+        incoming().role == existing().role &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+
+      // Owner-isolated cloud-synced AI Chat threads
+      match /threads/{threadId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(threadId) && userId == request.auth.uid;
+        allow list: if isSignedIn() && isValidId(userId) && userId == request.auth.uid && existing().ownerId == request.auth.uid;
+        allow create: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(threadId) &&
+          userId == request.auth.uid &&
+          incoming().keys().hasAll(['ownerId', 'title', 'messages', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['ownerId', 'title', 'messages', 'createdAt', 'updatedAt']) &&
+          isValidChatThread(incoming()) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(threadId) &&
+          userId == request.auth.uid &&
+          existing().ownerId == request.auth.uid &&
+          isValidChatThread(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'messages', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(userId) && isValidId(threadId) && userId == request.auth.uid && existing().ownerId == request.auth.uid;
+      }
+    }
+
+    // Server-managed published widget configs (accessed only by backend IAM/ADC credentials)
+    match /published_widgets/{botId} {
+      allow read, write: if false;
+    }
+
+    // Chatbots root collection
+    match /chatbots/{botId} {
+      allow get: if isSignedIn() && isValidId(botId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified() &&
+        isValidId(botId) &&
+        incoming().keys().hasAll([
+          'ownerId', 'name', 'brandName', 'domain', 'industry', 'greeting',
+          'systemPrompt', 'primaryColor', 'themeMode', 'position', 'launcherLabel',
+          'avatarStyle', 'escalationEmail', 'isPublished', 'quickReplies', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'ownerId', 'name', 'brandName', 'domain', 'industry', 'greeting',
+          'systemPrompt', 'primaryColor', 'themeMode', 'position', 'launcherLabel',
+          'avatarStyle', 'escalationEmail', 'isPublished', 'showQuickReplies', 'enableHandoff',
+          'quickReplies', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidChatbot(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(botId) &&
+        isValidChatbot(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'brandName', 'domain', 'industry', 'greeting', 'systemPrompt',
+            'primaryColor', 'themeMode', 'position', 'launcherLabel', 'avatarStyle',
+            'escalationEmail', 'quickReplies', 'isPublished', 'showQuickReplies', 'enableHandoff',
+            'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['isPublished', 'updatedAt'])
+        );
+      allow delete: if isVerified() && isValidId(botId) && existing().ownerId == request.auth.uid;
+
+      // Knowledge base entries subcollection (Master Gate checks parent chatbot owner)
+      match /knowledge/{entryId} {
+        allow get: if isSignedIn() && isValidId(botId) && isValidId(entryId) && isBotOwner(botId);
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid && isBotOwner(botId);
+        allow create: if isVerified() &&
+          isValidId(botId) &&
+          isValidId(entryId) &&
+          incoming().keys().hasAll(['ownerId', 'title', 'category', 'content', 'keywords', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['ownerId', 'title', 'category', 'content', 'keywords', 'createdAt', 'updatedAt']) &&
+          isValidKnowledgeEntry(incoming()) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isBotOwner(botId);
+        allow update: if isVerified() &&
+          isValidId(botId) &&
+          isValidId(entryId) &&
+          isValidKnowledgeEntry(incoming()) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'content', 'keywords', 'updatedAt']) &&
+          isBotOwner(botId);
+        allow delete: if isVerified() && isValidId(botId) && isValidId(entryId) && existing().ownerId == request.auth.uid && isBotOwner(botId);
+      }
+
+      // Conversations subcollection (Master Gate checks parent chatbot owner)
+      match /conversations/{convId} {
+        allow get: if isSignedIn() && isValidId(botId) && isValidId(convId) && isBotOwner(botId);
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid && isBotOwner(botId);
+        allow create: if isVerified() &&
+          isValidId(botId) &&
+          isValidId(convId) &&
+          incoming().keys().hasAll([
+            'ownerId', 'botId', 'visitorName', 'channel', 'deviceType',
+            'status', 'lastMessagePreview', 'messageCount', 'escalated', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'ownerId', 'botId', 'visitorName', 'channel', 'deviceType',
+            'status', 'lastMessagePreview', 'messageCount', 'escalated', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidConversation(incoming(), botId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isBotOwner(botId);
+        allow update: if isVerified() &&
+          isValidId(botId) &&
+          isValidId(convId) &&
+          isValidConversation(incoming(), botId) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().botId == existing().botId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['lastMessagePreview', 'messageCount', 'escalated', 'status', 'updatedAt'])
+          ) &&
+          isBotOwner(botId);
+        allow delete: if isVerified() && isValidId(botId) && isValidId(convId) && existing().ownerId == request.auth.uid && isBotOwner(botId);
+
+        // Messages subcollection inside conversation
+        match /messages/{msgId} {
+          allow get: if isSignedIn() && isValidId(botId) && isValidId(convId) && isValidId(msgId) && isBotOwner(botId);
+          allow list: if isSignedIn() && existing().ownerId == request.auth.uid && isBotOwner(botId);
+          allow create: if isVerified() &&
+            isValidId(botId) &&
+            isValidId(convId) &&
+            isValidId(msgId) &&
+            incoming().keys().hasAll(['ownerId', 'role', 'content', 'shouldEscalate', 'createdAt']) &&
+            incoming().keys().hasOnly(['ownerId', 'role', 'content', 'shouldEscalate', 'createdAt']) &&
+            isValidMessage(incoming()) &&
+            incoming().createdAt == request.time &&
+            isBotOwner(botId);
+          allow update: if false;
+          allow delete: if isVerified() && isValidId(botId) && isValidId(convId) && isValidId(msgId) && existing().ownerId == request.auth.uid && isBotOwner(botId);
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,166 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private owner profile for RelayDesk workspace access.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["owner", "member"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "createdAt", "updatedAt"]
+    },
+    "Chatbot": {
+      "title": "Chatbot Configuration",
+      "description": "A cloud-hosted AI customer support assistant configuration.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "brandName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "domain": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "industry": { "type": "string", "enum": ["ecommerce", "saas", "hospitality", "custom"] },
+        "greeting": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "systemPrompt": { "type": "string", "maxLength": 1500 },
+        "primaryColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "maxLength": 7 },
+        "themeMode": { "type": "string", "enum": ["light", "dark", "auto"] },
+        "position": { "type": "string", "enum": ["bottom-right", "bottom-left"] },
+        "launcherLabel": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "avatarStyle": { "type": "string", "enum": ["specialist", "monogram"] },
+        "escalationEmail": { "type": "string", "format": "email", "maxLength": 120 },
+        "isPublished": { "type": "boolean" },
+        "showQuickReplies": { "type": "boolean" },
+        "enableHandoff": { "type": "boolean" },
+        "quickReplies": { "type": "array", "description": "Up to 6 quick-reply strings (max 48 chars each)." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "brandName",
+        "domain",
+        "industry",
+        "greeting",
+        "systemPrompt",
+        "primaryColor",
+        "themeMode",
+        "position",
+        "launcherLabel",
+        "avatarStyle",
+        "escalationEmail",
+        "isPublished",
+        "quickReplies",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "KnowledgeEntry": {
+      "title": "Knowledge Base Entry",
+      "description": "Grounded FAQ or policy snippet belonging to a chatbot.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "content": { "type": "string", "minLength": 1, "maxLength": 1200 },
+        "keywords": { "type": "array", "description": "Up to 10 short keywords." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "category", "content", "keywords", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Support Conversation",
+      "description": "A logged customer support session for a chatbot.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "botId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "visitorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "channel": { "type": "string", "enum": ["web-desktop", "android-mobile", "embedded-widget"] },
+        "deviceType": { "type": "string", "enum": ["desktop", "android"] },
+        "status": { "type": "string", "enum": ["open", "resolved", "escalated"] },
+        "lastMessagePreview": { "type": "string", "maxLength": 240 },
+        "messageCount": { "type": "number" },
+        "escalated": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "botId",
+        "visitorName",
+        "channel",
+        "deviceType",
+        "status",
+        "lastMessagePreview",
+        "messageCount",
+        "escalated",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatThread": {
+      "title": "AI Chat Thread",
+      "description": "Cloud-synced general AI assistant conversation history.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "messages": { "type": "array", "description": "Up to 40 sanitized messages." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "messages", "createdAt", "updatedAt"]
+    },
+    "ConversationMessage": {
+      "title": "Conversation Message",
+      "description": "Single message inside a logged support conversation.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string", "minLength": 1, "maxLength": 2400 },
+        "shouldEscalate": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "role", "content", "shouldEscalate", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile documents containing PII (email)."
+    },
+    "/users/{userId}/threads/{threadId}": {
+      "schema": { "$ref": "#/entities/ChatThread" },
+      "description": "Owner-isolated cloud-synced AI Chat conversation threads."
+    },
+    "/published_widgets/{botId}": {
+      "schema": { "$ref": "#/entities/Chatbot" },
+      "description": "Server-only published widget snapshots (blocked from direct client access)."
+    },
+    "/chatbots/{botId}": {
+      "schema": { "$ref": "#/entities/Chatbot" },
+      "description": "Owner-scoped chatbot configurations."
+    },
+    "/chatbots/{botId}/knowledge/{entryId}": {
+      "schema": { "$ref": "#/entities/KnowledgeEntry" },
+      "description": "Knowledge base FAQ entries guarded by parent chatbot ownership."
+    },
+    "/chatbots/{botId}/conversations/{convId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Customer conversation transcripts guarded by parent chatbot ownership."
+    },
+    "/chatbots/{botId}/conversations/{convId}/messages/{msgId}": {
+      "schema": { "$ref": "#/entities/ConversationMessage" },
+      "description": "Individual messages within a support conversation."
+    }
+  }
+}

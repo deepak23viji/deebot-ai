@@ -1,0 +1,44 @@
+# One-command build & deploy to Google Cloud Run (with Secret Manager GEMINI_API_KEY)
+# Usage:
+#   gcloud builds submit --config cloudbuild.yaml \
+#     --substitutions=_REGION=us-central1,_SERVICE=deebot-ai
+
+substitutions:
+  _REGION: us-central1
+  _SERVICE: deebot-ai
+  _REPO: deebot-ai
+
+steps:
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'build'
+      - '-t'
+      - 'gcr.io/$PROJECT_ID/${_REPO}:$BUILD_ID'
+      - '-t'
+      - 'gcr.io/$PROJECT_ID/${_REPO}:latest'
+      - '.'
+
+  - name: 'gcr.io/cloud-builders/docker'
+    args: ['push', 'gcr.io/$PROJECT_ID/${_REPO}:$BUILD_ID']
+
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: gcloud
+    args:
+      - 'run'
+      - 'deploy'
+      - '${_SERVICE}'
+      - '--image'
+      - 'gcr.io/$PROJECT_ID/${_REPO}:$BUILD_ID'
+      - '--region'
+      - '${_REGION}'
+      - '--platform'
+      - 'managed'
+      - '--allow-unauthenticated'
+      - '--set-env-vars'
+      - 'NODE_ENV=production,FIREBASE_PROJECT_ID=$PROJECT_ID'
+      - '--set-secrets'
+      - 'GEMINI_API_KEY=GEMINI_API_KEY:latest'
+
+images:
+  - 'gcr.io/$PROJECT_ID/${_REPO}:$BUILD_ID'
+  - 'gcr.io/$PROJECT_ID/${_REPO}:latest'

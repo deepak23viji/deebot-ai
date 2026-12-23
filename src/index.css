@@ -1,0 +1,114 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-display: "Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+    /* Crisp Light Mode */
+    --bg-app: #FFFFFF;
+    --bg-sidebar: #F7F7F8;
+    --surface-card: #F8F9FB;
+    --surface-elevated: #EFF1F5;
+    --surface-input: #FFFFFF;
+    --border-subtle: #E2E5EB;
+    --border-strong: #C9CFD9;
+
+    --ink-strong: #0A0B0E;
+    --ink-primary: #181B22;
+    --ink-secondary: #4B5563;
+    --ink-muted: #6B7280;
+
+    --accent: #2563EB;
+    --accent-hover: #1D4ED8;
+    --accent-soft: rgba(37, 99, 235, 0.08);
+    --user-bubble: #F0F2F5;
+    --user-bubble-text: #0A0B0E;
+  }
+
+  html.dark {
+    /* Refined Obsidian Dark Mode (ChatGPT / Linear aesthetic) */
+    --bg-app: #0B0D11;
+    --bg-sidebar: #08090C;
+    --surface-card: #12151C;
+    --surface-elevated: #1A1E28;
+    --surface-input: #141720;
+    --border-subtle: #222632;
+    --border-strong: #323848;
+
+    --ink-strong: #F9FAFB;
+    --ink-primary: #E5E7EB;
+    --ink-secondary: #A1A9B8;
+    --ink-muted: #7C8598;
+
+    --accent: #3B82F6;
+    --accent-hover: #2563EB;
+    --accent-soft: rgba(59, 130, 246, 0.14);
+    --user-bubble: #1F2430;
+    --user-bubble-text: #F9FAFB;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    font-size: 16px;
+    background-color: var(--bg-app);
+    color: var(--ink-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: var(--bg-app);
+    color: var(--ink-primary);
+    min-height: 100dvh;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+  }
+
+  input, select, textarea {
+    color: var(--ink-strong);
+  }
+
+  input::placeholder, textarea::placeholder {
+    color: var(--ink-muted);
+  }
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.thin-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.thin-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.thin-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 9999px;
+}
+
+.thin-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

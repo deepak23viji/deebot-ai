@@ -1,0 +1,6 @@
+{
+  "name": "Deebot AI",
+  "description": "Deebot AI brings together an all-rounder AI chat assistant (like ChatGPT or Gemini) and a customizable customer support chatbot builder for any website on desktop and Android mobile.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
