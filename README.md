@@ -1,3 +1,4 @@
+HEAD
 # Deebot AI (Cloud-Native)
 
 Deebot AI is a fully cloud-based web application for **desktop** and **Android mobile** with two focused dashboards:
@@ -56,3 +57,7 @@ NODE_ENV=production npm start
 1. Sign in with Google, open **Support Bots**, configure your bot and FAQs, and click **Save**.
 2. Copy the one-line `<script>` snippet and paste it before `</body>` on any website.
 3. Future updates to colors, greeting, theme, corner position, quick replies, or FAQs sync automatically from the cloud without re-pasting the script.
+
+# deebot-ai
+chatbot
+ 959d6999da1a44b0b5981a10b1c749900006cebe
