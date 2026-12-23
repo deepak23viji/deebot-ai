@@ -64,7 +64,11 @@ function buildGeminiContents(
 ): GeminiContent[] {
   const trimmed = history
     .slice(-20)
-    .filter((m) => (m.role === 'user' || m.role === 'assistant') && m.content.trim().length > 0);
+    .filter(
+      (m) =>
+        (m.role === 'user' || m.role === 'assistant') &&
+        m.content.trim().length > 0
+    );
 
   const contents: GeminiContent[] = trimmed.map((m, idx) => {
     const isLastUser = idx === trimmed.length - 1 && m.role === 'user';
@@ -87,10 +91,16 @@ function buildGeminiContents(
     };
   });
 
-  // Gemini requires the first turn to be from the user
+  // Gemini requires the first turn to be from the user.
   while (contents.length > 0 && contents[0].role === 'model') {
     contents.shift();
   }
+
+  // Gemini 3.5 Flash-Lite does not accept a request ending in a model turn.
+  while (contents.length > 0 && contents[contents.length - 1].role === 'model') {
+    contents.pop();
+  }
+
   return contents;
 }
 
@@ -118,24 +128,25 @@ export async function streamDirectGeminiChat(params: {
   onToken: (chunk: string) => void;
 }): Promise<{ sources: SourceLink[]; notice?: string }> {
   const contents = buildGeminiContents(params.history, params.attachments);
-  if (contents.length === 0) {
-    throw new Error('Please enter a message.');
+  if (contents.length === 0 || contents[contents.length - 1].role !== 'user') {
+    throw new Error('Please send a new message before asking Deebot AI.');
   }
 
-  const runStream = async (model: string, enableSearch: boolean, includeThinking = true) => {
+  const runStream = async (model: string, enableSearch: boolean) => {
     const url = `${GEMINI_BASE}/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(params.apiKey)}`;
+
+    // Gemini 3.5 Flash-Lite uses its default minimal thinking level.
+    // Do not send legacy thinkingBudget or custom temperature values.
     const generationConfig: Record<string, unknown> = {
-      temperature: params.speed === 'smart' ? 0.6 : 0.7,
       maxOutputTokens: 4096,
     };
-    if (includeThinking) {
-      generationConfig.thinkingConfig = { thinkingBudget: params.speed === 'smart' ? 1024 : 0 };
-    }
+
     const body: Record<string, unknown> = {
       system_instruction: { parts: [{ text: buildAssistantSystemPrompt() }] },
       contents,
       generationConfig,
     };
+
     if (enableSearch) {
       body.tools = [{ google_search: {} }];
     }
@@ -148,8 +159,11 @@ export async function streamDirectGeminiChat(params: {
     });
 
     if (!res.ok || !res.body) {
-      const errJson = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
-      const message = errJson?.error?.message || `Gemini API error (${res.status})`;
+      const errJson = (await res.json().catch(() => ({}))) as {
+        error?: { message?: string };
+      };
+      const message =
+        errJson?.error?.message || `Gemini API error (${res.status})`;
       throw Object.assign(new Error(message), { status: res.status });
     }
 
@@ -164,21 +178,26 @@ export async function streamDirectGeminiChat(params: {
         if (!line.startsWith('data:')) continue;
         const raw = line.slice(5).trim();
         if (!raw || raw === '[DONE]') continue;
+
         try {
           const payload = JSON.parse(raw) as {
             candidates?: Array<{
               content?: { parts?: Array<{ text?: string; thought?: boolean }> };
               groundingMetadata?: {
-                groundingChunks?: Array<{ web?: { uri?: string; title?: string } }>;
+                groundingChunks?: Array<{
+                  web?: { uri?: string; title?: string };
+                }>;
               };
             }>;
           };
+
           const cand = payload.candidates?.[0];
           for (const part of cand?.content?.parts || []) {
             if (part.text && !part.thought) {
               params.onToken(part.text);
             }
           }
+
           for (const chunk of cand?.groundingMetadata?.groundingChunks || []) {
             if (chunk.web?.uri) {
               sourcesByUrl.set(chunk.web.uri, {
@@ -188,7 +207,7 @@ export async function streamDirectGeminiChat(params: {
             }
           }
         } catch {
-          // Skip malformed SSE chunk
+          // Ignore malformed or incomplete SSE frames.
         }
       }
     };
@@ -202,36 +221,32 @@ export async function streamDirectGeminiChat(params: {
       buffer = frames.pop() || '';
       for (const frame of frames) parseFrame(frame);
     }
-    if (buffer.trim()) parseFrame(buffer);
 
+    if (buffer.trim()) parseFrame(buffer);
     return Array.from(sourcesByUrl.values()).slice(0, 6);
   };
 
   try {
-    const sources = await runStream(PRIMARY_MODEL, params.useWebSearch, true);
+    const sources = await runStream(PRIMARY_MODEL, params.useWebSearch);
     return { sources };
   } catch (err) {
     if (params.signal.aborted) throw err;
+
     const status = (err as { status?: number })?.status || 0;
     const msg = err instanceof Error ? err.message : String(err);
 
-    if (status === 400 && msg.toLowerCase().includes('thinking')) {
-      const sources = await runStream(PRIMARY_MODEL, params.useWebSearch, false);
-      return { sources };
-    }
-
     if (params.useWebSearch && isRetryableStatus(status, msg)) {
       try {
-        const sources = await runStream(PRIMARY_MODEL, false, true);
+        const sources = await runStream(PRIMARY_MODEL, false);
         return {
           sources,
-          notice: 'Live Web Search is unavailable on this key tier; answered directly.',
+          notice: 'Live Web Search is unavailable for this request; answered directly.',
         };
       } catch (err2) {
         const status2 = (err2 as { status?: number })?.status || 0;
         const msg2 = err2 instanceof Error ? err2.message : String(err2);
         if (isRetryableStatus(status2, msg2)) {
-          const sources = await runStream(FALLBACK_MODEL, false, false);
+          const sources = await runStream(FALLBACK_MODEL, false);
           return { sources };
         }
         throw err2;
@@ -239,9 +254,10 @@ export async function streamDirectGeminiChat(params: {
     }
 
     if (isRetryableStatus(status, msg)) {
-      const sources = await runStream(FALLBACK_MODEL, false, false);
+      const sources = await runStream(FALLBACK_MODEL, false);
       return { sources };
     }
+
     throw err;
   }
 }
@@ -276,14 +292,15 @@ export async function runDirectGeminiSupport(params: {
     `You are "${params.bot.name || 'Support Assistant'}", the customer support AI for "${params.bot.brandName || 'our website'}" (${params.bot.industry || 'general'}).`,
     params.bot.systemPrompt ? `Business rules: ${params.bot.systemPrompt}` : '',
     `Support email for human help: ${params.bot.escalationEmail || 'support@yourwebsite.com'}.`,
-    params.deviceType === 'android' ? 'Keep replies concise for mobile screens.' : 'Keep replies clear and helpful.',
+    params.deviceType === 'android'
+      ? 'Keep replies concise for mobile screens.'
+      : 'Keep replies clear and helpful.',
     'Rules:',
     '1. Ground policies, prices, hours, shipping, and refunds in the Knowledge Base below.',
     '2. If information is missing or requires private account lookup, set shouldEscalate to true.',
     '3. Never invent fake tracking numbers, order statuses, or promo codes.',
     '4. Provide 2 to 3 short follow-up quickReplies (under 36 chars each).',
     'Return strict JSON with keys: reply (string), shouldEscalate (boolean), escalationReason (string), quickReplies (string[]).',
-    '',
     'Knowledge Base:',
     kbBlock,
   ]
@@ -291,16 +308,20 @@ export async function runDirectGeminiSupport(params: {
     .join('\n');
 
   const contents = buildGeminiContents(params.messages);
+  if (contents.length === 0 || contents[contents.length - 1].role !== 'user') {
+    throw new Error('Please send a new message before using the support assistant.');
+  }
 
-  const callModel = async (model: string, includeThinking = true) => {
+  const callModel = async (model: string) => {
     const url = `${GEMINI_BASE}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(params.apiKey)}`;
+
+    // Gemini 3.5 Flash-Lite defaults to minimal thinking.
+    // Do not send legacy thinkingBudget or custom temperature values.
     const generationConfig: Record<string, unknown> = {
-      temperature: 0.4,
       responseMimeType: 'application/json',
+      maxOutputTokens: 2048,
     };
-    if (includeThinking) {
-      generationConfig.thinkingConfig = { thinkingBudget: 0 };
-    }
+
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -312,28 +333,31 @@ export async function runDirectGeminiSupport(params: {
     });
 
     if (!res.ok) {
-      const errJson = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
-      throw Object.assign(new Error(errJson?.error?.message || `Gemini API error (${res.status})`), {
-        status: res.status,
-      });
+      const errJson = (await res.json().catch(() => ({}))) as {
+        error?: { message?: string };
+      };
+      throw Object.assign(
+        new Error(errJson?.error?.message || `Gemini API error (${res.status})`),
+        { status: res.status }
+      );
     }
 
     const data = (await res.json()) as {
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
     };
+
     return data.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
   };
 
   let raw: string;
   try {
-    raw = await callModel(PRIMARY_MODEL, true);
+    raw = await callModel(PRIMARY_MODEL);
   } catch (err) {
     const status = (err as { status?: number })?.status || 0;
     const msg = err instanceof Error ? err.message : String(err);
-    if (status === 400 && msg.toLowerCase().includes('thinking')) {
-      raw = await callModel(PRIMARY_MODEL, false);
-    } else if (isRetryableStatus(status, msg)) {
-      raw = await callModel(FALLBACK_MODEL, false);
+
+    if (isRetryableStatus(status, msg)) {
+      raw = await callModel(FALLBACK_MODEL);
     } else {
       throw err;
     }
@@ -345,6 +369,7 @@ export async function runDirectGeminiSupport(params: {
     escalationReason?: string;
     quickReplies?: string[];
   };
+
   try {
     parsed = JSON.parse(raw);
   } catch {
@@ -356,7 +381,10 @@ export async function runDirectGeminiSupport(params: {
     shouldEscalate: Boolean(parsed.shouldEscalate),
     escalationReason: String(parsed.escalationReason || '').slice(0, 220),
     quickReplies: Array.isArray(parsed.quickReplies)
-      ? parsed.quickReplies.map((q) => String(q).trim().slice(0, 48)).filter(Boolean).slice(0, 3)
+      ? parsed.quickReplies
+          .map((q) => String(q).trim().slice(0, 48))
+          .filter(Boolean)
+          .slice(0, 3)
       : [],
   };
 }
